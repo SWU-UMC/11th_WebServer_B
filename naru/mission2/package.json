@@ -20,7 +20,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:week8": "npm run build && node --test test/week8.integration.cjs",
-    "test:swagger": "npm run build && node --test test/swagger.integration.cjs"
+    "test:swagger": "npm run build && node --test test/swagger.integration.cjs",
+    "test:week9": "npm run build && node --test test/week9.integration.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -52,6 +53,7 @@
     "oxlint": "^1.58.0",
     "prettier": "^3.4.2",
     "source-map-support": "^0.5.21",
+    "sql.js": "^1.17.0",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",
     "ts-loader": "^9.5.2",

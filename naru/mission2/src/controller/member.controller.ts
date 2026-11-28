@@ -1,4 +1,11 @@
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { MemberUpdateRequestDto } from '../dto/member-update-request.dto';
 import {
   Body,
@@ -14,7 +21,11 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthGuard } from '../guard/auth.guard';
-import { SUCCESS_RESPONSES } from '../common/response.constants';
+import {
+  ERROR_MESSAGES,
+  MEMBER_CONFLICTS,
+  SUCCESS_RESPONSES,
+} from '../common/response.constants';
 import { CreateMemberDto } from '../dto/create-member.dto';
 import { CreateMemberResponseDto } from '../dto/create-member-response.dto';
 import { CheckResponseDto } from '../dto/check-response.dto';
@@ -27,6 +38,17 @@ import {
 } from '../pipe/ratings-pagination.pipe';
 import { MemberService } from '../service/member.service';
 import { RatingService } from '../service/rating.service';
+import { MemberInfoResponseDto } from '../dto/member-info-response.dto';
+import {
+  ApiFailureResponse,
+  ApiProtectedErrors,
+  ApiSuccessResponse,
+} from '../swagger/api-response.decorator';
+
+const memberNotFound = {
+  code: 'MEMBER404_1',
+  message: ERROR_MESSAGES.MEMBER_NOT_FOUND,
+};
 
 @ApiTags('회원')
 @Controller('members')
@@ -36,6 +58,19 @@ export class MemberController {
     private readonly ratingService: RatingService,
   ) {}
 
+  @ApiOperation({
+    summary: '회원가입',
+    description: '이메일, 닉네임, 비밀번호로 회원을 등록하는 공개 API입니다.',
+  })
+  @ApiCreatedResponse({ type: CreateMemberResponseDto })
+  @ApiFailureResponse(400, [
+    { code: 'COMMON400', message: ERROR_MESSAGES.INVALID_PASSWORD },
+  ])
+  @ApiFailureResponse(409, [
+    MEMBER_CONFLICTS.email,
+    MEMBER_CONFLICTS.nickname,
+    { code: 'COMMON409', message: ERROR_MESSAGES.MEMBER_DUPLICATE },
+  ])
   @Post()
   createMember(
     @Body()
@@ -44,6 +79,14 @@ export class MemberController {
     return this.memberService.createMember(dto);
   }
 
+  @ApiOperation({ summary: '내 정보 조회' })
+  @ApiProtectedErrors()
+  @ApiSuccessResponse(
+    200,
+    SUCCESS_RESPONSES.MEMBER_INFO.message,
+    MemberInfoResponseDto,
+  )
+  @ApiFailureResponse(404, [memberNotFound])
   @Get('me')
   @ApiBearerAuth()
   @UseGuards(AuthGuard)
@@ -56,6 +99,20 @@ export class MemberController {
     };
   }
 
+  @ApiOperation({ summary: '내 닉네임 수정' })
+  @ApiProtectedErrors()
+  @ApiSuccessResponse(
+    200,
+    SUCCESS_RESPONSES.MEMBER_UPDATED.message,
+    MemberInfoResponseDto,
+  )
+  @ApiFailureResponse(400, [
+    { code: 'COMMON400', message: ERROR_MESSAGES.INVALID_NICKNAME },
+  ])
+  @ApiFailureResponse(404, [memberNotFound])
+  @ApiFailureResponse(409, [
+    { code: 'MEMBER409_1', message: MEMBER_CONFLICTS.nickname.message },
+  ])
   @Patch('me')
   @ApiBearerAuth()
   @UseGuards(AuthGuard)
@@ -71,6 +128,11 @@ export class MemberController {
     };
   }
 
+  @ApiOperation({ summary: '닉네임 사용 가능 여부 조회' })
+  @ApiOkResponse({ type: CheckResponseDto })
+  @ApiFailureResponse(400, [
+    { code: 'COMMON400', message: ERROR_MESSAGES.INVALID_NICKNAME },
+  ])
   @Get(['nickname', 'nickname/:nickname'])
   async checkNickname(
     @Param('nickname') nicknameParam?: string,
@@ -83,6 +145,11 @@ export class MemberController {
     return new CheckResponseDto(available);
   }
 
+  @ApiOperation({ summary: '이메일 사용 가능 여부 조회' })
+  @ApiOkResponse({ type: CheckResponseDto })
+  @ApiFailureResponse(400, [
+    { code: 'COMMON400', message: ERROR_MESSAGES.INVALID_EMAIL },
+  ])
   @Get(['email', 'email/:email'])
   async checkEmail(
     @Param('email') emailParam?: string,
@@ -93,6 +160,30 @@ export class MemberController {
     return new CheckResponseDto(available);
   }
 
+  @ApiOperation({
+    summary: '유저별 평점 조회',
+    description: '회원의 평점을 최신순으로 조회하는 공개 API입니다.',
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 0, default: 0 },
+  })
+  @ApiQuery({
+    name: 'size',
+    required: false,
+    schema: { type: 'integer', minimum: 1, default: 10 },
+  })
+  @ApiOkResponse({ type: RatingResponseDto, isArray: true })
+  @ApiFailureResponse(400, [
+    {
+      code: 'COMMON400',
+      message: ERROR_MESSAGES.INVALID_PAGINATION('page', 0),
+    },
+  ])
+  @ApiFailureResponse(404, [
+    { code: 'COMMON404', message: ERROR_MESSAGES.MEMBER_NOT_FOUND },
+  ])
   @Get(':memberId/ratings')
   getRatingsByMemberId(
     @Param('memberId', ParseIntPipe) memberId: number,
